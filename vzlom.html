@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>System Compromised</title>
+<style>
+  body, html { margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    font-family:'Courier New',Courier,monospace; background:#000; user-select:none; }
+
+  #start-overlay { position:absolute; inset:0; background:#000; color:#0f0; z-index:1000;
+    display:flex; justify-content:center; align-items:center; font-size:24px;
+    cursor:pointer; text-align:center; flex-direction:column; }
+  #start-overlay:hover { background:#050505; }
+
+  .scene { position:absolute; inset:0; display:none; flex-direction:column; z-index:1; }
+  .scene.active { display:flex; z-index:10; }
+
+  #matrix-bg { position:absolute; inset:0; z-index:0; opacity:.15; pointer-events:none; }
+
+  #scene-terminal { background:#000; padding:20px; box-sizing:border-box;
+    justify-content:flex-start; align-items:flex-start; }
+  #terminal-text { position:relative; z-index:2; color:#f00; font-size:14px;
+    line-height:1.3; white-space:pre-wrap; text-shadow:0 0 5px rgba(255,0,0,.5);
+    width:100%; height:100%; overflow:hidden; }
+  .cursor { display:inline-block; width:8px; height:15px; background:#f00;
+    animation:blink 1s step-end infinite; vertical-align:bottom; }
+  @keyframes blink { 50%{opacity:0} }
+
+  .glitch-overlay { position:fixed; inset:0; background:#fff; z-index:9999;
+    opacity:0; pointer-events:none; mix-blend-mode:difference; }
+  .glitch-active { animation:glitch-anim .2s linear infinite; }
+  @keyframes glitch-anim {
+    0%{transform:translate(0)} 20%{transform:translate(-5px,5px)}
+    40%{transform:translate(-5px,-5px)} 60%{transform:translate(5px,5px)}
+    80%{transform:translate(5px,-5px)} 100%{transform:translate(0)} }
+
+  #scene-chkdsk { background:#000; padding:40px; box-sizing:border-box;
+    justify-content:flex-start; align-items:flex-start; }
+  .chkdsk-text { color:#fff; font-size:15px; line-height:1.4;
+    font-family:'Lucida Console',Monaco,monospace; white-space:pre-wrap;
+    letter-spacing:1px; }
+
+  #scene-cmd { background:#000; padding:20px; box-sizing:border-box;
+    justify-content:flex-start; align-items:flex-start; }
+  #cmd-text { position:relative; z-index:2; color:#0f0; font-size:14px;
+    line-height:1.4; white-space:pre-wrap; text-shadow:0 0 4px #0f0;
+    width:100%; height:100%; overflow:hidden; }
+  .cmd-prompt { color:#0f0; }
+  .cmd-err { color:#f00; text-shadow:0 0 6px #f00; }
+  .cmd-ok { color:#7fff7f; }
+
+  #scene-photos { background:#000; justify-content:center; align-items:center; }
+  #photos-canvas { position:absolute; inset:0; width:100%; height:100%; z-index:1; }
+
+  .photo-stage {
+    position:relative; z-index:2; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; width:100%; height:100%;
+  }
+  .photo-stage img {
+    max-width:70vw; max-height:65vh; object-fit:contain;
+    border:3px solid #f00; box-shadow:0 0 70px rgba(255,0,0,.95);
+    filter:grayscale(.2) contrast(1.25);
+    opacity:0; transform:scale(.7) rotate(-2deg);
+    transition:opacity .5s ease, transform .5s ease;
+    animation:photoShake 3s infinite;
+  }
+  .photo-stage img.show { opacity:1; transform:scale(1) rotate(0); }
+  @keyframes photoShake {
+    0%,100%{transform:translate(0,0) scale(1)}
+    25%{transform:translate(-2px,2px) scale(1.01)}
+    50%{transform:translate(2px,-2px) scale(1)}
+    75%{transform:translate(-1px,-1px) scale(1.01)}
+  }
+
+  .photo-threat {
+    position:relative; z-index:3; margin-top:18px; color:#f00;
+    font-size:clamp(16px, 2.2vw, 26px); letter-spacing:2px;
+    text-shadow:0 0 14px #f00; text-align:center; max-width:90vw;
+    opacity:0; transition:opacity .6s ease;
+  }
+  .photo-threat.show { opacity:1; }
+
+  #scene-blue { background:#0000aa; font-family:'Lucida Console',Monaco,monospace;
+    justify-content:center; align-items:center; }
+  .bsod-dialog { background:#c0c0c0; border:2px solid #fff;
+    border-right-color:#808080; border-bottom-color:#808080; padding:2px;
+    width:90%; max-width:640px; box-shadow:2px 2px 10px rgba(0,0,0,.5); z-index:2; }
+  .bsod-title { background:#0000aa; color:#fff; padding:2px 5px; font-size:12px;
+    text-align:center; font-weight:bold; }
+  .bsod-content { color:#000; padding:15px; font-size:13px;
+    font-family:sans-serif; line-height:1.4; }
+
+  #scene-kernel { background:#0000aa; color:#fff; padding:50px;
+    box-sizing:border-box; justify-content:flex-start; align-items:flex-start; }
+  .kernel-text { font-family:'Lucida Console',Monaco,monospace; font-size:16px;
+    line-height:1.5; white-space:pre-wrap; z-index:2; }
+  .kernel-cursor { display:inline-block; width:10px; height:18px; background:#fff;
+    animation:blink 1s step-end infinite; vertical-align:bottom; margin-left:5px; }
+
+  #smiler {
+    position:absolute; top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    max-width:70%; max-height:70%;
+    opacity:0; transition:opacity 3s ease-in;
+    z-index:10; pointer-events:none;
+    box-shadow:0 0 80px rgba(255,0,0,.9);
+    border:3px solid #f00;
+  }
+  #smiler.show { opacity:1; }
+
+  #crime-warning {
+    position:absolute; bottom:8%; left:50%; transform:translateX(-50%);
+    color:#ff2b2b; font-size:clamp(14px, 2vw, 22px); letter-spacing:2px;
+    text-align:center; text-shadow:0 0 14px #f00;
+    z-index:11; opacity:0; transition:opacity 2s ease-in;
+    pointer-events:none; max-width:92vw;
+    border:1px solid #f00; padding:10px 18px; background:rgba(0,0,0,.6);
+  }
+  #crime-warning.show { opacity:1; }
+
+  /* ==== ПОДПИСЬ В КОНЦЕ ==== */
+  #signature {
+    position:absolute; bottom:2%; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:clamp(11px, 1.4vw, 16px); letter-spacing:1px;
+    text-align:center; text-shadow:0 0 8px #fff;
+    z-index:12; opacity:0; transition:opacity 1.5s ease-in;
+    pointer-events:none; font-family:'Courier New',monospace;
+  }
+  #signature.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<script>
+  const MUSIC_URL = "chodl.mp3";
+</script>
+
+<div id="start-overlay">
+  ⚠️ СИСТЕМА ВЗЛОМАНА<br><br>
+  <span style="font-size:16px;color:#888;">[ НАЖМИТЕ ДЛЯ ЗАПУСКА ]</span>
+</div>
+
+<div id="glitch-overlay" class="glitch-overlay"></div>
+<canvas id="matrix-bg"></canvas>
+<audio id="bg-music" preload="auto"></audio>
+
+<div id="scene-terminal" class="scene"><div id="terminal-text"></div></div>
+
+<div id="scene-chkdsk" class="scene">
+  <div class="chkdsk-text" id="chkdsk-text">
+Repairing file system on C:
+
+The type of the file system is NTFS.
+One of your disks contains errors and needs to be repaired. This process
+may take several hours to complete. It is strongly recommended to let it
+complete.
+
+WARNING: DO NOT TURN OFF YOUR PC! IF YOU ABORT THIS PROCESS, YOU COULD
+DESTROY ALL OF YOUR DATA! PLEASE ENSURE THAT YOUR POWER CABLE IS PLUGGED
+IN!
+
+<span id="chkdsk-progress">CHKDSK is verifying files (stage 1 of 3)...</span>
+  </div>
+</div>
+
+<div id="scene-cmd" class="scene"><div id="cmd-text"></div></div>
+
+<div id="scene-photos" class="scene">
+  <canvas id="photos-canvas"></canvas>
+  <div class="photo-stage">
+    <img id="threatPhoto" src="" alt="">
+    <div class="photo-threat" id="photoThreat"></div>
+  </div>
+</div>
+
+<div id="scene-blue" class="scene">
+  <div class="bsod-dialog">
+    <div class="bsod-title">Ваши файлы зашифрованы</div>
+    <div class="bsod-content">
+      <p><b>Внимание!</b> Ваше устройство подверглось масштабной хакерской атаке.
+      Все ваши файлы, фото и личные данные зашифрованы и украдены.</p>
+      <p>Любые действия, связанные с попыткой обойти пароль или выключить
+      компьютер, нанесут непоправимый вред вашему устройству.</p>
+      <p style="color:red;font-weight:bold;" id="bsod-target"></p>
+    </div>
+  </div>
+</div>
+
+<div id="scene-kernel" class="scene">
+  <img id="smiler" src="https://avatars.mds.yandex.net/get-znatoki/470774/2a00000175995967e528c16b2610aea7421c/w800" alt="">
+  <div id="crime-warning">ВАШИ ДАННЫЕ ОТПРАВЛЕНЫ КРИМИНАЛЬНЫМ ОРГАНИЗАЦИЯМ</div>
+  <div id="signature">comando vermelho 'ООО' Захаров Ньургун</div>
+  <div class="kernel-text" id="kernel-text">
+KERNEL_DATA_INPAGE_ERROR
+*** STOP: 0x0000007B (0xFFFFF880009A98F8, 0xFFFFFFFFC0000034, 0x0000000000000000, 0x0000000000000000)
+INACCESSIBLE_BOOT_DEVICE
+
+If this is the first time you've seen this stop error screen, restart your computer.
+If this screen appears again, follow these steps:
+
+Check to make sure any new hardware or software is properly installed.
+If this is a new installation, ask your hardware or software manufacturer for any Windows updates you might need.
+
+If problems continue, disable or remove any newly installed hardware or software.
+Disable BIOS memory options such as caching or shadowing.
+If you need to use Safe Mode to remove or disable components, restart your computer, press F8 to select Advanced Startup Options, and then select Safe Mode.
+
+Technical information:
+*** STOP: 0x0000007B (0xFFFFF880009A98F8, 0xFFFFFFFFC0000034, 0x0000000000000000, 0x0000000000000000)
+
+*** uxcryptor.sys - Address FFFFF88001234567 base at FFFFF88000000000, DateStamp 3b7d855c
+
+Dumping physical memory to disk: 100%
+Physical memory dump complete.
+Contact your system administrator or technical support group for further assistance.
+<span class="kernel-cursor"></span>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// МУЗЫКА
+// ==========================================
+const bgMusic = document.getElementById('bg-music');
+bgMusic.src = MUSIC_URL;
+bgMusic.volume = 0.5;
+
+let audioCtx;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTypeBeep() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(400 + Math.random()*200, audioCtx.currentTime);
+  g.gain.setValueAtTime(0.02, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+  o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.05);
+}
+function playErrorBeep() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(150, audioCtx.currentTime);
+  g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+  o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.3);
+}
+function playGlitch() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(100, audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.5);
+  g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+  o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.5);
+}
+function playHddClick() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(1000 + Math.random()*500, audioCtx.currentTime);
+  g.gain.setValueAtTime(0.01, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.02);
+  o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.02);
+}
+
+// ==========================================
+// ОГРОМНЫЙ НЕПРЕРЫВНЫЙ ЗВУК (SCREAMER)
+// ==========================================
+let screamerActive = false;
+
+function playScreamer() {
+  if (!audioCtx || screamerActive) return;
+  screamerActive = true;
+
+  const now = audioCtx.currentTime;
+
+  const master = audioCtx.createGain();
+  master.gain.setValueAtTime(0.001, now);
+  master.gain.exponentialRampToValueAtTime(1.0, now + 0.8);
+  master.connect(audioCtx.destination);
+
+  const low = audioCtx.createOscillator();
+  low.type = 'sawtooth';
+  low.frequency.setValueAtTime(40, now);
+  const lowGain = audioCtx.createGain();
+  lowGain.gain.setValueAtTime(0.9, now);
+  low.connect(lowGain); lowGain.connect(master);
+  low.start(now);
+
+  const high = audioCtx.createOscillator();
+  high.type = 'square';
+  high.frequency.setValueAtTime(2200, now);
+  const highGain = audioCtx.createGain();
+  highGain.gain.setValueAtTime(0.4, now);
+  high.connect(highGain); highGain.connect(master);
+  high.start(now);
+
+  const noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+  const noiseFilter = audioCtx.createBiquadFilter();
+  noiseFilter.type = 'bandpass';
+  noiseFilter.frequency.setValueAtTime(800, now);
+  noiseFilter.Q.setValueAtTime(2, now);
+  const noiseGain = audioCtx.createGain();
+  noiseGain.gain.setValueAtTime(0.6, now);
+  noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(master);
+  noise.start(now);
+
+  const lfo = audioCtx.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.setValueAtTime(6, now);
+  const lfoGain = audioCtx.createGain();
+  lfoGain.gain.setValueAtTime(15, now);
+  lfo.connect(lfoGain); lfoGain.connect(low.frequency);
+  lfo.start(now);
+
+  const ear = audioCtx.createOscillator();
+  ear.type = 'sawtooth';
+  ear.frequency.setValueAtTime(4200, now);
+  const earGain = audioCtx.createGain();
+  earGain.gain.setValueAtTime(0.25, now);
+  ear.connect(earGain); earGain.connect(master);
+  ear.start(now);
+
+  window._screamerNodes = { master, low, high, noise, lfo, ear };
+}
+
+function stopScreamer() {
+  if (!window._screamerNodes) return;
+  const n = window._screamerNodes;
+  try {
+    n.low.stop(); n.high.stop(); n.noise.stop(); n.lfo.stop(); n.ear.stop();
+  } catch(e) {}
+  window._screamerNodes = null;
+  screamerActive = false;
+}
+
+// ==========================================
+// МАТРИЦА
+// ==========================================
+const matrixBg = document.getElementById('matrix-bg');
+const matrixCtx = matrixBg.getContext('2d');
+let matrixInterval;
+function startMatrixBg() {
+  matrixBg.width = window.innerWidth; matrixBg.height = window.innerHeight;
+  const fontSize = 20, columns = matrixBg.width / fontSize, drops = [];
+  for (let x = 0; x < columns; x++) drops[x] = 1;
+  function draw() {
+    matrixCtx.fillStyle = 'rgba(0,0,0,0.05)';
+    matrixCtx.fillRect(0, 0, matrixBg.width, matrixBg.height);
+    matrixCtx.fillStyle = '#0f0'; matrixCtx.font = fontSize + 'px monospace';
+    for (let i = 0; i < drops.length; i++) {
+      const t = Math.random() > 0.5 ? '0' : '1';
+      matrixCtx.fillText(t, i * fontSize, drops[i] * fontSize);
+      if (drops[i] * fontSize > matrixBg.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+  matrixInterval = setInterval(draw, 50);
+}
+function stopMatrixBg() {
+  clearInterval(matrixInterval);
+  matrixCtx.clearRect(0, 0, matrixBg.width, matrixBg.height);
+}
+
+// ==========================================
+// СЦЕНА 1: ТЕРМИНАЛ
+// ==========================================
+const terminalText = document.getElementById('terminal-text');
+let userIp = "127.0.0.1";
+
+const logs = [
+  "Microsoft Windows [Version 10.0.19045.3803]",
+  "(c) Microsoft Corporation. All rights reserved.",
+  "C:\\Windows\\system32> netstat -an",
+  "[WARNING] UNAUTHORIZED PROCESS DETECTED: unknown_process.exe",
+  "[WARNING] INJECTING PAYLOAD INTO KERNEL...",
+  "[ERROR] 0x000000FA - KERNEL_DATA_INPAGE_ERROR",
+  "[SYSTEM] Bypassing firewall...",
+  "[SYSTEM] Encrypting user files...",
+  "[CRITICAL] SYSTEM COMPROMISED.",
+  "Target IP: 127.0.0.1",
+  "DO NOT TURN OFF YOUR COMPUTER.",
+  "EXECUTING..."
+];
+
+let logIndex = 0, charIndex = 0;
+async function startTerminal() {
+  startMatrixBg();
+
+  try {
+    const res = await fetch('https://api.ipify.org?format=json');
+    const data = await res.json();
+    userIp = data.ip;
+    logs[logs.indexOf("Target IP: 127.0.0.1")] = `Target IP: ${userIp}`;
+  } catch (e) {
+    userIp = "192.168.0.1";
+    logs[logs.indexOf("Target IP: 127.0.0.1")] = `Target IP: ${userIp}`;
+  }
+
+  function typeChar() {
+    if (logIndex < logs.length) {
+      const line = logs[logIndex];
+      if (charIndex < line.length) {
+        terminalText.innerHTML = terminalText.innerHTML.replace('<span class="cursor"></span>','');
+        terminalText.innerHTML += line[charIndex] + '<span class="cursor"></span>';
+        if (Math.random() > 0.5) playTypeBeep();
+        charIndex++;
+        setTimeout(typeChar, 10);
+      } else {
+        terminalText.innerHTML = terminalText.innerHTML.replace('<span class="cursor"></span>','') + "<br>";
+        logIndex++; charIndex = 0;
+        if (line.includes("[ERROR]") || line.includes("[CRITICAL]")) {
+          playErrorBeep(); setTimeout(typeChar, 300);
+        } else setTimeout(typeChar, 20);
+      }
+    } else {
+      terminalText.innerHTML = terminalText.innerHTML.replace('<span class="cursor"></span>','');
+      setTimeout(() => { stopMatrixBg(); goToChkdsk(); }, 1000);
+    }
+  }
+  typeChar();
+}
+
+// ==========================================
+// СЦЕНА 2: CHKDSK
+// ==========================================
+function goToChkdsk() {
+  triggerGlitch();
+  document.getElementById('scene-terminal').classList.remove('active');
+  document.getElementById('scene-chkdsk').classList.add('active');
+  let sector = 22794; const total = 80064;
+  const p = document.getElementById('chkdsk-progress');
+  function upd() {
+    if (sector < total) {
+      sector += Math.floor(Math.random()*800) + 200;
+      if (sector > total) sector = total;
+      p.innerText = `CHKDSK is repairing sector ${sector} of ${total} (${Math.floor(sector/total*100)}%)...`;
+      playHddClick();
+      setTimeout(upd, Math.random()*150 + 20);
+    } else {
+      p.innerText = `CHKDSK is repairing sector ${total} of ${total} (100%)...\n\nFile system repaired successfully.`;
+      playErrorBeep();
+      setTimeout(goToCmd, 1000);
+    }
+  }
+  setTimeout(upd, 800);
+}
+
+// ==========================================
+// СЦЕНА 3: CMD
+// ==========================================
+const cmdText = document.getElementById('cmd-text');
+const cmdLines = [
+  { t: "Microsoft Windows [Version 10.0.19045.3803]", c: "" },
+  { t: "(c) Microsoft Corporation. All rights reserved.", c: "" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> whoami", c: "cmd-prompt" },
+  { t: "user-pc\\user", c: "cmd-ok" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> ipconfig /all", c: "cmd-prompt" },
+  { t: "   IPv4-адрес . . . . . . . . . . : " + "127.0.0.1", c: "cmd-ok" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> dir C:\\Users\\User\\Photos", c: "cmd-prompt" },
+  { t: "  Volume in drive C has no label.", c: "" },
+  { t: "  Directory of C:\\Users\\User\\Photos", c: "" },
+  { t: "  01.01.2024  12:00    <DIR>          .", c: "" },
+  { t: "  01.01.2024  12:00    <DIR>          ..", c: "" },
+  { t: "  01.01.2024  12:01         1 234 567 photo_1.jpg", c: "" },
+  { t: "  01.01.2024  12:02         2 345 678 photo_2.jpg", c: "" },
+  { t: "  01.01.2024  12:03         3 456 789 photo_3.jpg", c: "" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> del /f /s /q C:\\Users\\User\\Photos\\*.*", c: "cmd-prompt" },
+  { t: "  [ERROR] ACCESS DENIED — files are encrypted by uxcryptor.sys", c: "cmd-err" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> encrypt --all --password=unknown", c: "cmd-prompt" },
+  { t: "  Encrypting 3 files...", c: "" },
+  { t: "  [OK] photo_1.jpg", c: "cmd-ok" },
+  { t: "  [OK] photo_2.jpg", c: "cmd-ok" },
+  { t: "  [OK] photo_3.jpg", c: "cmd-ok" },
+  { t: "  Encryption complete. 3 files locked.", c: "cmd-err" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> shutdown /r /t 0", c: "cmd-prompt" },
+  { t: "  [ERROR] SYSTEM COMPROMISED. SHUTDOWN ABORTED.", c: "cmd-err" },
+  { t: "", c: "" },
+  { t: "C:\\Users\\User> _", c: "cmd-prompt" }
+];
+
+function goToCmd() {
+  triggerGlitch();
+  document.getElementById('scene-chkdsk').classList.remove('active');
+  document.getElementById('scene-cmd').classList.add('active');
+  playGlitch();
+
+  let i = 0, ch = 0;
+  function typeCmd() {
+    if (i < cmdLines.length) {
+      const line = cmdLines[i];
+      if (ch < line.t.length) {
+        cmdText.innerHTML = cmdText.innerHTML.replace('<span class="cursor"></span>','');
+        cmdText.innerHTML += line.t[ch] + '<span class="cursor"></span>';
+        if (Math.random() > 0.6) playTypeBeep();
+        ch++;
+        setTimeout(typeCmd, 8);
+      } else {
+        cmdText.innerHTML = cmdText.innerHTML.replace('<span class="cursor"></span>','') + "<br>";
+        i++; ch = 0;
+        if (line.c === "cmd-err") { playErrorBeep(); setTimeout(typeCmd, 250); }
+        else setTimeout(typeCmd, 80);
+      }
+    } else {
+      cmdText.innerHTML = cmdText.innerHTML.replace('<span class="cursor"></span>','');
+      setTimeout(goToPhotos, 1200);
+    }
+  }
+  typeCmd();
+}
+
+// ==========================================
+// СЦЕНА 4: ФОТО-ПУГАЛКИ
+// ==========================================
+const photosCanvas = document.getElementById('photos-canvas');
+const photosCtx = photosCanvas.getContext('2d');
+const threatPhoto = document.getElementById('threatPhoto');
+const photoThreat = document.getElementById('photoThreat');
+let photosInterval;
+
+const THREAT_PHOTOS = [
+  {
+    src: "https://avatars.mds.yandex.net/i?id=26d90ab6fd59df4bd5b6f4a68148c34c202e7917-15505573-images-thumbs&n=13",
+    text: "МЫ ВИДИМ ТЕБЯ"
+  },
+  {
+    src: "https://avatars.mds.yandex.net/i?id=57aacd5e9d718a2e1f60fc2944907883_l-4076784-images-thumbs&n=13",
+    text: "ТВОИ ФОТО У НАС"
+  },
+  {
+    src: "https://avatars.mds.yandex.net/i?id=8c9f30a6794817fe82ad96b587fe5124_l-5603780-images-thumbs&n=13",
+    text: "БЕГИ, ПОКА НЕ ПОЗДНО"
+  }
+];
+
+function goToPhotos() {
+  triggerGlitch();
+  document.getElementById('scene-cmd').classList.remove('active');
+  document.getElementById('scene-photos').classList.add('active');
+  playGlitch();
+
+  photosCanvas.width = window.innerWidth;
+  photosCanvas.height = window.innerHeight;
+  startPhotosBg();
+
+  let idx = 0;
+
+  function showNext() {
+    if (idx >= THREAT_PHOTOS.length) {
+      clearInterval(photosInterval);
+      setTimeout(goToBlue, 800);
+      return;
+    }
+    const item = THREAT_PHOTOS[idx];
+
+    threatPhoto.classList.remove('show');
+    photoThreat.classList.remove('show');
+
+    setTimeout(() => {
+      threatPhoto.src = item.src;
+      photoThreat.textContent = item.text;
+
+      threatPhoto.onload = () => {
+        threatPhoto.classList.add('show');
+        photoThreat.classList.add('show');
+        playErrorBeep();
+        idx++;
+        setTimeout(showNext, 3200);
+      };
+      threatPhoto.onerror = () => {
+        threatPhoto.classList.add('show');
+        photoThreat.classList.add('show');
+        playErrorBeep();
+        idx++;
+        setTimeout(showNext, 3200);
+      };
+    }, 500);
+  }
+
+  setTimeout(showNext, 800);
+}
+
+function startPhotosBg() {
+  const fontSize = 18;
+  const columns = photosCanvas.width / fontSize;
+  const drops = [];
+  for (let x = 0; x < columns; x++) drops[x] = 1;
+
+  function draw() {
+    photosCtx.fillStyle = 'rgba(0,0,0,0.08)';
+    photosCtx.fillRect(0, 0, photosCanvas.width, photosCanvas.height);
+    photosCtx.fillStyle = '#f00';
+    photosCtx.font = fontSize + 'px monospace';
+    for (let i = 0; i < drops.length; i++) {
+      const t = Math.random() > 0.5 ? '0' : '1';
+      photosCtx.fillText(t, i * fontSize, drops[i] * fontSize);
+      if (drops[i] * fontSize > photosCanvas.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+  photosInterval = setInterval(draw, 50);
+}
+
+// ==========================================
+// СЦЕНА 5: BSOD
+// ==========================================
+function goToBlue() {
+  clearInterval(photosInterval);
+  triggerGlitch();
+  document.getElementById('scene-photos').classList.remove('active');
+  document.getElementById('scene-blue').classList.add('active');
+  document.getElementById('bsod-target').innerHTML =
+    `IP-адрес: ${userIp}<br>Браузер: ${navigator.userAgent}`;
+  playErrorBeep();
+  setTimeout(goToKernel, 3500);
+}
+
+// ==========================================
+// СЦЕНА 6: KERNEL PANIC + ЧЕЛИК + SCREAMER
+// ==========================================
+function goToKernel() {
+  triggerGlitch();
+  document.getElementById('scene-blue').classList.remove('active');
+  document.getElementById('scene-kernel').classList.add('active');
+  playGlitch();
+
+  setTimeout(() => {
+    document.getElementById('smiler').classList.add('show');
+    playScreamer();
+
+    // строка про криминальные организации
+    setTimeout(() => {
+      document.getElementById('crime-warning').classList.add('show');
+    }, 1200);
+
+    // остановка скримера через 2 секунды
+    setTimeout(() => {
+      stopScreamer();
+
+      // подпись в конце
+      setTimeout(() => {
+        document.getElementById('signature').classList.add('show');
+      }, 600);
+    }, 2000);
+
+  }, 2000);
+}
+
+// ==========================================
+// ГЛИТЧ
+// ==========================================
+function triggerGlitch() {
+  const g = document.getElementById('glitch-overlay');
+  g.classList.add('glitch-active');
+  playErrorBeep();
+  setTimeout(() => g.classList.remove('glitch-active'), 200);
+}
+
+// ==========================================
+// СТАРТ
+// ==========================================
+document.getElementById('start-overlay').addEventListener('click', () => {
+  initAudio();
+  document.getElementById('start-overlay').style.display = 'none';
+  document.getElementById('scene-terminal').classList.add('active');
+
+  if (MUSIC_URL) {
+    bgMusic.volume = 0.5;
+    bgMusic.play().catch(() => {
+      bgMusic.muted = true;
+      bgMusic.play().then(() => {
+        bgMusic.muted = false;
+      }).catch(() => {});
+    });
+  }
+
+  startTerminal();
+});
+</script>
+</body>
+</html>
